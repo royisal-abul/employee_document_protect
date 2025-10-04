@@ -1,0 +1,15 @@
+<odoo>
+    <record id="view_hr_payslip_form_inherit_secure" model="ir.ui.view">
+        <field name="name">hr.payslip.form.inherit.secure</field>
+        <field name="model">hr.payslip</field>
+        <field name="inherit_id" ref="hr_payroll.view_hr_payslip_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_secure_and_save" type="object"
+                        string="Secure and Save" class="btn-primary"
+                        />
+                        <!-- attrs="{'invisible': [('state','!=','done')]}" -->
+            </xpath>
+        </field>
+    </record>
+</odoo>
