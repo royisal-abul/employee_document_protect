@@ -11,8 +11,8 @@ class HrPayslip(models.Model):
 
     def action_secure_and_save(self):
         for slip in self:
-            if not slip.employee_id.work_email:
-                raise UserError(_("Employee email not found for password protection."))
+            if not slip.employee_id.pin:
+                raise UserError(_("Employee pin not found for password protection."))
             # Render payslip PDF
             pdf_content, _ = self.env['ir.actions.report'].with_context(
                 force_report_rendering=True
@@ -21,7 +21,7 @@ class HrPayslip(models.Model):
                 res_ids=slip.ids
             )
             # Password = employee email
-            password = slip.employee_id.work_email
+            password = slip.employee_id.pin
 
             # Encrypt PDF using PyPDF2 - compatible with version 1.26.0
             reader_stream = io.BytesIO(pdf_content)
@@ -45,7 +45,6 @@ class HrPayslip(models.Model):
                 
             except Exception as e:
                 # Fallback: if encryption fails, use the original PDF
-                print(f"=====PDF encryption failed: {e}, using unencrypted PDF")
                 encrypted_pdf = pdf_content
 
             contact_id = slip.employee_id.sudo()._get_related_partners()
@@ -56,11 +55,12 @@ class HrPayslip(models.Model):
                 ('name', '=', 'My Drive'),
                 ('type', '=', 'folder')
             ], limit=1)
-            
             payroll_folder = self.env['documents.document'].sudo().search([
                 ('name', '=', 'Payroll'),
                 ('type', '=', 'folder'),
-                ('folder_id', '=', my_drive.id)
+                ('folder_id', '=', my_drive.id),
+                ('partner_id','=',contact_id.id),
+                ('owner_id','=', user_id.id if user_id else self.env.uid)
             ], limit=1)
             
             if not payroll_folder:
@@ -90,8 +90,10 @@ class HrPayslip(models.Model):
                     'owner_id': user_id.id if user_id else self.env.uid
                 })
 
-            # Create document record (file)
-            document_name = f"Payslip_{slip.number or slip.id}_{slip.employee_id.name.replace(' ', '_')}.pdf"
+            payslip_no = slip.number or f"PS-{slip.id}"
+            payslip_name = slip.name.replace('/', '_').replace(' ', '_')
+            legal_name = slip.employee_id.name.replace(' ', '_')
+            document_name = f"{payslip_no}-{payslip_name}-{legal_name}.pdf"
             document = self.env['documents.document'].sudo().create({
                 'name': document_name,
                 'folder_id': year_folder.id,
@@ -104,47 +106,47 @@ class HrPayslip(models.Model):
                 'type': 'binary',
             })
 
-            if document:
-                print("\n=====document", document)
+            # if document:
+            #     print("\n=====document", document)
                 
-                # Check what values are valid for access_internal field
-                try:
-                    # First, let's see what values are available for this field
-                    field_info = document._fields.get('access_internal')
-                    if field_info:
-                        print(f"=====access_internal field type: {field_info.type}")
-                        if hasattr(field_info, 'selection'):
-                            print(f"=====Valid values: {field_info.selection}")
+            #     # Check what values are valid for access_internal field
+            #     try:
+            #         # First, let's see what values are available for this field
+            #         field_info = document._fields.get('access_internal')
+            #         if field_info:
+            #             print(f"=====access_internal field type: {field_info.type}")
+            #             if hasattr(field_info, 'selection'):
+            #                 print(f"=====Valid values: {field_info.selection}")
                     
-                    # Try different possible values
-                    valid_values = ['read', 'view', 'write', 'edit', 'none', False, True]
+            #         # Try different possible values
+            #         valid_values = ['read', 'view', 'write', 'edit', 'none', False, True]
                     
-                    for value in valid_values:
-                        try:
-                            document.sudo().write({'access_internal': value})
-                            print(f"=====Successfully set access_internal to: {value}")
-                            break
-                        except Exception as e:
-                            print(f"=====Failed with value '{value}': {e}")
-                            continue
+            #         for value in valid_values:
+            #             try:
+            #                 document.sudo().write({'access_internal': value})
+            #                 print(f"=====Successfully set access_internal to: {value}")
+            #                 break
+            #             except Exception as e:
+            #                 print(f"=====Failed with value '{value}': {e}")
+            #                 continue
                             
-                except Exception as e:
-                    print(f"=====Error setting internal access: {e}")
+            #     except Exception as e:
+            #         print(f"=====Error setting internal access: {e}")
                 
-                # Alternative: Set permission through folder
-                try:
-                    if 'internal_permission' in year_folder._fields:
-                        folder_valid_values = ['read', 'view', 'write', 'edit', 'none', False, True]
-                        for value in folder_valid_values:
-                            try:
-                                year_folder.sudo().write({'internal_permission': value})
-                                print(f"=====Successfully set folder internal_permission to: {value}")
-                                break
-                            except Exception as e:
-                                print(f"=====Failed with folder value '{value}': {e}")
-                                continue
-                except Exception as e:
-                    print(f"=====Error setting folder permissions: {e}")
+            #     # Alternative: Set permission through folder
+            #     try:
+            #         if 'internal_permission' in year_folder._fields:
+            #             folder_valid_values = ['read', 'view', 'write', 'edit', 'none', False, True]
+            #             for value in folder_valid_values:
+            #                 try:
+            #                     year_folder.sudo().write({'internal_permission': value})
+            #                     print(f"=====Successfully set folder internal_permission to: {value}")
+            #                     break
+            #                 except Exception as e:
+            #                     print(f"=====Failed with folder value '{value}': {e}")
+            #                     continue
+            #     except Exception as e:
+            #         print(f"=====Error setting folder permissions: {e}")
 
         return {
             'type': 'ir.actions.client',
